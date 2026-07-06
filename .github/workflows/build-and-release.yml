@@ -1,0 +1,158 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "widget_clock/**"
+      - "resources/**"
+      - "tests/**"
+      - "build.py"
+      - "requirements.txt"
+      - "pytest.ini"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      short_sha: ${{ steps.commit.outputs.short_sha }}
+      version: ${{ steps.version.outputs.version }}
+      requirements_changed: ${{ steps.requirements.outputs.changed }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 2
+
+      - name: Pin commit
+        id: commit
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Read version
+        id: version
+        run: |
+          version=$(grep -oE '__version__ = "[^"]+"' widget_clock/__init__.py | cut -d'"' -f2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check requirements changes
+        id: requirements
+        run: |
+          if git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -qx "requirements.txt"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Audit dependencies
+        if: needs.prepare.outputs.requirements_changed == 'true'
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
+
+      - run: pip install -r requirements.txt
+
+      - run: python -m pytest -q
+
+  build:
+    needs: [prepare, test]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Audit dependencies
+        if: needs.prepare.outputs.requirements_changed == 'true'
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
+
+      - run: pip install -r requirements.txt
+
+      - name: Build executable
+        run: python build.py
+
+      - name: Determine release tag
+        id: tag
+        shell: bash
+        run: |
+          version="${{ needs.prepare.outputs.version }}"
+          short_sha="${{ needs.prepare.outputs.short_sha }}"
+          if git ls-remote --tags origin | grep -q "refs/tags/${version}$"; then
+            tag="${version}-${short_sha}"
+          else
+            tag="${version}"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare win-build-x64 artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path win-build-x64 -Force | Out-Null
+          Copy-Item dist/WidgetClock.exe win-build-x64/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: win-build-x64
+          path: win-build-x64/WidgetClock.exe
+
+      - name: Generate release notes
+        shell: bash
+        run: |
+          prev_tag=$(git describe --tags --abbrev=0 HEAD 2>/dev/null || echo "")
+          if [ -n "$prev_tag" ]; then
+            commits=$(git log "${prev_tag}..HEAD" --pretty=format:"- %s" --no-merges)
+          else
+            commits=$(git log --pretty=format:"- %s" --no-merges)
+          fi
+          {
+            echo "## Changes"
+            echo ""
+            echo "$commits"
+            echo ""
+            echo "Commit: ${{ needs.prepare.outputs.short_sha }}"
+          } > release_notes.md
+
+      - name: Create and push tag
+        shell: bash
+        run: |
+          git tag "${{ steps.tag.outputs.tag }}"
+          git push origin "${{ steps.tag.outputs.tag }}"
+
+      - name: Create release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.tag.outputs.tag }}" \
+            win-build-x64/WidgetClock.exe \
+            --title "${{ steps.tag.outputs.tag }}" \
+            --notes-file release_notes.md
