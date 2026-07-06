@@ -4,10 +4,7 @@ A minimal always-on-top clock widget for Windows. Shows the current date and
 time centered in a small translucent overlay that can be toggled from
 anywhere with a global hotkey or the system tray.
 
-```
-HH:mm:ss
-DD/MM/YYYY
-```
+![Time overlay demo](assets/2026-07-07_023725.jpg)
 
 <details>
 <summary>Run, Build, Test details</summary>
@@ -72,7 +69,7 @@ that need real Windows APIs are skipped on non-Windows platforms.
   immediately as it's dragged.
 - English and Ukrainian interface languages, following the Windows locale
   by default.
-  </details>
+      </details>
 
 <details>
 <summary>Extra details</summary>
