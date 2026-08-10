@@ -1,10 +1,13 @@
 # Time (widget)
 
-A minimal always-on-top clock widget for Windows. Shows the current date and
-time centered in a small translucent overlay that can be toggled from
-anywhere with a global hotkey or the system tray.
+A minimal always-on-top clock widget for Windows. Shows the current time in a
+small translucent overlay, with an optional current-month calendar that can
+be expanded from the title bar. The overlay can be toggled from anywhere with
+a global hotkey or the system tray.
 
-![Time overlay demo](assets/2026-07-07_023725.jpg)
+![Time overlay demo](assets/2026-08-11_002902.jpg)
+
+![Time overlay demo](assets/2026-08-11_002912.jpg)
 
 <details>
 <summary>Run, Build, Test details</summary>
@@ -49,8 +52,12 @@ that need real Windows APIs are skipped on non-Windows platforms.
 - Windows 11 acrylic transparency/blur effect with rounded corners and a
   1px border in the current Windows accent color. The transparency can be
   turned off in Settings for a solid background.
-- Date on the first line (`DD/MM/YYYY`), time with seconds on the second
-  line (`HH:mm:ss`), both centered.
+- Centered time with seconds (`HH:mm:ss`) and a passive, button-styled short
+  date (`DD/MM/YYYY`) below it. A compact title-bar switch replaces the short
+  date with a localized Monday-first calendar of the current month.
+- The calendar switch starts off after every app launch, keeps the widget
+  width stable between states, and highlights the current day. All displayed
+  dates remain passive and do not accept clicks or keyboard focus.
 - Zero background work: the clock timer runs only while the widget is
   visible. While hidden, the app performs no updates, polling, or other
   operations - it only waits for the hotkey and tray events.
@@ -91,6 +98,9 @@ is migrated automatically on load.
 | `ui_scale`             | float (0.5-3.0) | Widget interface scale factor (fonts, icons). 1.0 is 100%.                                               |
 | `transparency_enabled` | bool            | Whether the widget background uses the translucent acrylic effect. If disabled, the background is solid. |
 | `language`             | string          | UI language code (`"en"`, `"uk"`) or `"system"` to follow the Windows locale. Defaults to `"system"`.    |
+
+The current-month calendar switch is session-only and is intentionally not
+stored in `settings.json`; it is off after every application launch.
 
 ### Hotkey actions
 
